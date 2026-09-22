@@ -1,0 +1,15 @@
+
+FullName                                                                        Lines
+--------                                                                        -----
+E:\flutter+dart\flutter\flutter_learn_demo\lib\main.dart                          212
+E:\flutter+dart\flutter\flutter_learn_demo\lib\lessons\lesson01_basics.dart       160
+E:\flutter+dart\flutter\flutter_learn_demo\lib\lessons\lesson02_layout.dart       194
+E:\flutter+dart\flutter\flutter_learn_demo\lib\lessons\lesson03_lists.dart        148
+E:\flutter+dart\flutter\flutter_learn_demo\lib\lessons\lesson04_state.dart        232
+E:\flutter+dart\flutter\flutter_learn_demo\lib\lessons\lesson05_forms.dart        301
+E:\flutter+dart\flutter\flutter_learn_demo\lib\lessons\lesson06_navigation.dart   241
+E:\flutter+dart\flutter\flutter_learn_demo\lib\lessons\lesson07_async.dart        245
+E:\flutter+dart\flutter\flutter_learn_demo\lib\lessons\lesson08_todo_app.dart     336
+E:\flutter+dart\flutter\flutter_learn_demo\lib\models\lesson.dart                  33
+E:\flutter+dart\flutter\flutter_learn_demo\lib\widgets\lesson_scaffold.dart       117
+
