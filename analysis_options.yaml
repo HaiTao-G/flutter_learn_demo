@@ -10,6 +10,12 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  # 开启严格类型检查（推荐给有 Java 强类型习惯的开发者）：
+  # 禁止隐式向下转型、禁止推导失败退化为 dynamic、禁止裸写未指定泛型的集合/类（Raw Types）。
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
   exclude:
     - build/**
     - web/**

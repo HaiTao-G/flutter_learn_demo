@@ -1,19 +1,15 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../widgets/lesson_scaffold.dart';
 
-/// 【第 8 课】综合实战：待办清单
+/// 第 8 课：综合实战 —— 分层解耦的待办清单（View + Store/ViewModel + Immutable Entity）。
 ///
-/// 前面七课的知识点，在这里全部串起来：
-///   · 列表渲染      ListView / ListTile
-///   · 状态管理      ChangeNotifier + ListenableBuilder
-///   · 表单输入      对话框里的 TextField
-///   · 交互反馈      滑动删除、SnackBar
-///   · 条件渲染      根据过滤条件和数据是否为空显示不同内容
-///
-/// 代码分层也很典型：数据层（_TodoStore）和界面层（页面 Widget）分开，
-/// 界面只管"显示成什么样"，所有增删改都通过 Store 的方法走。
+/// 【软件工程分层映射（对照后端 MVC / DDD 思想）】：
+/// - **`_Todo`（领域值对象 / Java Record）**：所有字段均为 `final`，状态修改通过 `copyWith` 生成新实例，彻底杜绝视图层绕过业务规则私自篡改内存对象。
+/// - **`_TodoStore`（状态仓库 / ViewModel）**：继承 [ChangeNotifier]（标准观察者模式），封装增删改查与统计逻辑，数据变更后调用 `notifyListeners()` 广播事件。
+/// - **`Lesson08TodoApp`（纯视图层 View）**：通过 [ListenableBuilder] 订阅 `_TodoStore`，自身只负责展示与将用户操作转发给 Store。
 class Lesson08TodoApp extends StatefulWidget {
+  /// 创建第 8 课综合实战页面 [Lesson08TodoApp]。
   const Lesson08TodoApp({super.key});
 
   @override
@@ -27,14 +23,12 @@ class _Lesson08TodoAppState extends State<Lesson08TodoApp> {
   @override
   void initState() {
     super.initState();
-    // 预置两条示例任务，免得你打开时看到一片空白
-    _store.add('把 Flutter 入门八课过一遍');
-    _store.add('动手改一改第 2 课的布局代码');
+    _store.add('通读 Flutter 入门 8 课源码与架构注释');
+    _store.add('尝试修改第 2 课布局对齐参数并热重载验证');
   }
 
   @override
   void dispose() {
-    // _TodoStore 是 ChangeNotifier，同样需要释放
     _store.dispose();
     super.dispose();
   }
@@ -45,30 +39,27 @@ class _Lesson08TodoAppState extends State<Lesson08TodoApp> {
 
     return LessonScaffold(
       title: '08 综合实战：待办清单',
-      intro: '这一课没有新知识点，全是前面用过的零件。'
-          '试着用它管理你今天的学习计划：右下角加任务、点一下打勾、向左滑删除。'
-          '能独立照着写出这一页，Flutter 就算入门了。',
+      intro:
+          '本课将列表、唯一 Key、弹窗路由、生命周期管理与状态分层融为一体。'
+          '重点体会“不可变实体 + 单向状态仓库”如何让前端代码拥有后端同等的清晰边界。',
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _addTodo,
         icon: const Icon(Icons.add),
-        label: const Text('新任务'),
+        label: const Text('新增待办'),
       ),
       children: <Widget>[
-        // 整个界面都挂在这一个 ListenableBuilder 上：
-        // _store 一调用 notifyListeners，下面的内容就自动重画
+        // 订阅 _store：每当 Store 调用 notifyListeners()，仅重建此 builder 内部视图。
         ListenableBuilder(
           listenable: _store,
           builder: (BuildContext context, Widget? child) {
-            // 根据当前过滤条件筛出要显示的条目
+            // 使用 Dart 3 的穷尽式 switch 表达式（与 Java 21 Pattern Matching switch 完全一致！）：
+            // 如果未来枚举 `_TodoFilter` 新增了第 4 个值而此处漏写，编译器会直接报错，无需写易漏的 default。
             final List<_Todo> visible = _store.todos.where((_Todo todo) {
-              switch (_filter) {
-                case _TodoFilter.all:
-                  return true;
-                case _TodoFilter.active:
-                  return !todo.done;
-                case _TodoFilter.done:
-                  return todo.done;
-              }
+              return switch (_filter) {
+                _TodoFilter.all => true,
+                _TodoFilter.active => !todo.done,
+                _TodoFilter.done => todo.done,
+              };
             }).toList();
 
             return Column(
@@ -87,21 +78,21 @@ class _Lesson08TodoAppState extends State<Lesson08TodoApp> {
           },
         ),
         const NoteBox(
-          '为什么状态要放在 _TodoStore 里，而不是页面自己的 setState 里？\n\n'
-          '因为"待办数据"和"页面"是两件事。数据放在独立的类里，'
-          '将来想让首页显示"今日待办数量"、或者做本地持久化，都不用动界面代码。\n'
-          '这就是所谓"状态提升"和"关注点分离"的雏形。',
+          '防御性封装细节：\n'
+          '1. `_TodoStore.todos` 返回 `List.unmodifiable`，且元素 `_Todo` 的所有字段都是 `final` —— 哪怕调用方拿到列表也无法执行 `todos[0].done = true` 破坏状态一致性；\n'
+          '2. 新增任务的输入框被封装在独立的 `_AddTodoDialog` 组件内部，由弹窗自身的 `State.dispose()` 在退场动画彻底结束后释放 `TextEditingController`，避免过早释放引发红屏报错。',
         ),
         const NoteBox(
-          '进阶方向：给 _TodoStore 加上读写本地存储（shared_preferences 包），'
-          'App 重启后数据不丢；再试试引入 Provider 或 Riverpod，'
-          '把 _store 从页面里挪到全局，多个页面就能共享同一份数据了。',
+          '下一步进阶路线：\n'
+          '1. 接入本地键值存储 `shared_preferences` 或轻量 SQLite 库 `drift`（类似 MyBatis/JPA 类型安全持久层）实现离线持久化；\n'
+          '2. 接入 `dio` 将 `_TodoStore` 改造为调用你的 Java 后端接口；\n'
+          '3. 学习 `go_router` + `flutter_riverpod` 搭建企业级多模块工程。',
+          icon: Icons.rocket_launch_outlined,
         ),
       ],
     );
   }
 
-  /// 顶部统计卡片
   Widget _buildStatsCard(ThemeData theme) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -116,7 +107,7 @@ class _Lesson08TodoAppState extends State<Lesson08TodoApp> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  '还剩 ${_store.remaining} 件待办',
+                  '待完成 ${_store.remaining} 项',
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.bold,
                     color: theme.colorScheme.onPrimaryContainer,
@@ -124,7 +115,7 @@ class _Lesson08TodoAppState extends State<Lesson08TodoApp> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '已完成 ${_store.finished} 件',
+                  '已完成 ${_store.finished} 项',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onPrimaryContainer,
                   ),
@@ -133,15 +124,15 @@ class _Lesson08TodoAppState extends State<Lesson08TodoApp> {
             ),
           ),
           TextButton(
+            // 当没有已完成任务时传入 null，按钮自动置灰禁用。
             onPressed: _store.finished == 0 ? null : _clearFinished,
-            child: const Text('清除已完成'),
+            child: const Text('清理已完成'),
           ),
         ],
       ),
     );
   }
 
-  /// 过滤条
   Widget _buildFilterChips() {
     return Wrap(
       spacing: 8,
@@ -149,7 +140,7 @@ class _Lesson08TodoAppState extends State<Lesson08TodoApp> {
         return ChoiceChip(
           label: Text(switch (item) {
             _TodoFilter.all => '全部',
-            _TodoFilter.active => '未完成',
+            _TodoFilter.active => '进行中',
             _TodoFilter.done => '已完成',
           }),
           selected: _filter == item,
@@ -159,11 +150,10 @@ class _Lesson08TodoAppState extends State<Lesson08TodoApp> {
     );
   }
 
-  /// 一条待办
   Widget _buildTodoTile(_Todo todo, ThemeData theme) {
     return Dismissible(
-      // key 要能唯一标识这条数据，用对象本身做 key 最稳妥
-      key: ObjectKey(todo),
+      // 使用实体不可变自增主键作为 ValueKey，即使对象通过 copyWith 产生新实例，同一条业务记录的 Key 依然恒定不变！
+      key: ValueKey<int>(todo.id),
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: Alignment.centerRight,
@@ -172,17 +162,20 @@ class _Lesson08TodoAppState extends State<Lesson08TodoApp> {
           color: theme.colorScheme.errorContainer,
           borderRadius: BorderRadius.circular(8),
         ),
-        child: Icon(Icons.delete_outline, color: theme.colorScheme.onErrorContainer),
+        child: Icon(
+          Icons.delete_outline,
+          color: theme.colorScheme.onErrorContainer,
+        ),
       ),
       onDismissed: (_) {
-        _store.remove(todo);
+        _store.removeById(todo.id);
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text('已删除「${todo.title}」')));
       },
       child: CheckboxListTile(
         value: todo.done,
-        onChanged: (_) => _store.toggle(todo),
+        onChanged: (_) => _store.toggleById(todo.id),
         controlAffinity: ListTileControlAffinity.leading,
         contentPadding: const EdgeInsets.symmetric(horizontal: 4),
         title: Text(
@@ -198,19 +191,22 @@ class _Lesson08TodoAppState extends State<Lesson08TodoApp> {
     );
   }
 
-  /// 空状态：列表没数据时给个友好提示，而不是一片空白
   Widget _buildEmptyState(ThemeData theme) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 40),
       child: Column(
         children: <Widget>[
-          Icon(Icons.inbox_outlined, size: 52, color: theme.colorScheme.outline),
+          Icon(
+            Icons.inbox_outlined,
+            size: 52,
+            color: theme.colorScheme.outline,
+          ),
           const SizedBox(height: 12),
           Text(
             switch (_filter) {
-              _TodoFilter.all => '还没有任何任务，点右下角添加一条',
-              _TodoFilter.active => '太棒了，没有未完成的任务',
-              _TodoFilter.done => '还没有完成任何任务',
+              _TodoFilter.all => '暂无待办任务，点击右下角“新增待办”创建',
+              _TodoFilter.active => '所有任务均已完成',
+              _TodoFilter.done => '尚无已完成的任务',
             },
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.outline,
@@ -221,111 +217,133 @@ class _Lesson08TodoAppState extends State<Lesson08TodoApp> {
     );
   }
 
-  /// 弹出对话框输入新任务
   Future<void> _addTodo() async {
-    final TextEditingController controller = TextEditingController();
     final String? title = await showDialog<String>(
       context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('新增任务'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            decoration: const InputDecoration(
-              hintText: '例如：跑通第 3 课的列表代码',
-            ),
-            onSubmitted: (String value) => Navigator.of(context).pop(value),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(controller.text),
-              child: const Text('添加'),
-            ),
-          ],
-        );
-      },
+      builder: (BuildContext context) => const _AddTodoDialog(),
     );
 
-    // 对话框关掉之后再释放 controller
-    controller.dispose();
-
-    if (title == null) return; // 用户点了取消
-    _store.add(title); // add 内部会过滤空字符串
+    if (!mounted || title == null) return;
+    _store.add(title);
   }
 
   Future<void> _clearFinished() async {
     final bool? confirmed = await showDialog<bool>(
       context: context,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text('清除已完成的任务？'),
-          content: Text('将删除 ${_store.finished} 条已完成的任务，此操作不可撤销。'),
+          title: const Text('清理已完成任务？'),
+          content: Text('即将永久移除 ${_store.finished} 条已完成记录，该操作不可撤销。'),
           actions: <Widget>[
             TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
               child: const Text('取消'),
             ),
             FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('确定删除'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('确认移除'),
             ),
           ],
         );
       },
     );
 
+    if (!mounted) return;
     if (confirmed ?? false) {
       _store.clearFinished();
     }
   }
 }
 
-/// 过滤条件
-enum _TodoFilter { all, active, done }
+// 独立的输入弹窗组件：将 TextEditingController 的生命周期严格绑定在弹窗自身的 State 中。
+// 避免在父页面 `await showDialog` 返回瞬间过早调用 `controller.dispose()`（此时弹窗关闭淡出动画尚未结束，TextField 仍在读取 controller）。
+class _AddTodoDialog extends StatefulWidget {
+  const _AddTodoDialog();
 
-/// 一条待办任务
-class _Todo {
-  _Todo(this.title);
-
-  final String title;
-  bool done = false;
+  @override
+  State<_AddTodoDialog> createState() => _AddTodoDialogState();
 }
 
-/// 数据仓库：所有对数据的修改都必须经过这里
-///
-/// 继承 ChangeNotifier 之后就有了两个能力：
-///   notifyListeners()   喊一声"数据变了"
-///   addListener()       听这声喊（ListenableBuilder 内部帮你做了）
+class _AddTodoDialogState extends State<_AddTodoDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('新增待办任务'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: '例如：阅读第 7 课异步事件循环机制'),
+        onSubmitted: (String value) => Navigator.of(context).pop(value),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('添加'),
+        ),
+      ],
+    );
+  }
+}
+
+// 列表筛选维度枚举。
+enum _TodoFilter { all, active, done }
+
+// 不可变待办任务实体（等价于 Java `record Todo(int id, String title, boolean done)`）。
+class _Todo {
+  const _Todo({required this.id, required this.title, this.done = false});
+
+  final int id;
+  final String title;
+  final bool done;
+
+  // 状态演进方法：基于当前不可变实例派生出修改后的新实例。
+  _Todo copyWith({String? title, bool? done}) {
+    return _Todo(id: id, title: title ?? this.title, done: done ?? this.done);
+  }
+}
+
+// 领域状态仓库（继承 ChangeNotifier 实现观察者发布/订阅机制）。
 class _TodoStore extends ChangeNotifier {
+  int _nextId = 1;
   final List<_Todo> _todos = <_Todo>[];
 
-  /// 对外只给只读视图，防止界面绕过方法直接改列表
+  // 返回不可变列表视图；配合不可变的 `_Todo` 元素，实现真正的深度只读保护。
   List<_Todo> get todos => List<_Todo>.unmodifiable(_todos);
 
   int get remaining => _todos.where((_Todo todo) => !todo.done).length;
   int get finished => _todos.length - remaining;
 
-  void add(String title) {
-    final String text = title.trim();
+  void add(String rawTitle) {
+    final String text = rawTitle.trim();
     if (text.isEmpty) {
-      return; // 空任务直接忽略
+      return;
     }
-    _todos.insert(0, _Todo(text)); // 新任务排在最前面
+    _todos.insert(0, _Todo(id: _nextId++, title: text));
     notifyListeners();
   }
 
-  void toggle(_Todo todo) {
-    todo.done = !todo.done;
+  void toggleById(int id) {
+    final int index = _todos.indexWhere((_Todo t) => t.id == id);
+    if (index == -1) return;
+    final _Todo current = _todos[index];
+    _todos[index] = current.copyWith(done: !current.done);
     notifyListeners();
   }
 
-  void remove(_Todo todo) {
-    _todos.remove(todo);
+  void removeById(int id) {
+    _todos.removeWhere((_Todo t) => t.id == id);
     notifyListeners();
   }
 

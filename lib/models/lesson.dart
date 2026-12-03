@@ -1,10 +1,16 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
-/// 描述"一节课"的数据模型。
+/// 首页课程目录项的数据模型（不可变值对象）。
 ///
-/// 这本身没什么神奇的，就是用一个普通的 Dart 类来承载数据。
-/// 有了它，首页就能用同样的模板渲染出 8 张课程卡片，而不用写 8 遍代码。
+/// 【Java 视角对照】：
+/// 1. 不可变性：所有字段声明为 `final` 且构造函数带 `const`，等价于 Java 16+ 的 `record Lesson(...)`。
+/// 2. 命名参数：构造函数使用 `{required this.code, ...}`，调用处按参数名传值且编译期强制非空，
+///    天然替代了 Java 中常见的 Lombok `@Builder` 模式。
+/// 3. 依赖隔离：本类仅依赖底层的 `package:flutter/widgets.dart`（获取 [IconData] 与 [WidgetBuilder]），
+///    不依赖具体的 Material 或 Cupertino 视觉组件库，保持模型层纯粹。
+/// 4. 文档规范：Effective Dart 不使用 Javadoc 的 `@param` / `@return` 标签，而是用 `[标识符]` 在正文中直接引用。
 class Lesson {
+  /// 创建一个编译期或运行期不可变的 [Lesson] 实例。
   const Lesson({
     required this.code,
     required this.title,
@@ -13,21 +19,22 @@ class Lesson {
     required this.builder,
   });
 
-  /// 课程序号，例如 "01"
+  /// 课程编号（例如 `'01'`）。
   final String code;
 
-  /// 课程标题
+  /// 课程主标题。
   final String title;
 
-  /// 一句话说明这节课学什么
+  /// 课程核心知识点摘要。
   final String subtitle;
 
-  /// 卡片左侧的图标
+  /// 列表卡片右侧展示的图标数据。
   final IconData icon;
 
-  /// 点击卡片后要打开的页面。
+  /// 构建目标课程页面的工厂函数。
   ///
-  /// WidgetBuilder 是一个函数类型：接收 BuildContext，返回 Widget。
-  /// MaterialPageRoute 需要的正是这样一个"造页面"的函数，所以直接传进去。
+  /// [WidgetBuilder] 本质是函数类型签名 `Widget Function(BuildContext context)`，
+  /// 等价于 Java 的函数式接口 `Function<BuildContext, Widget>`：
+  /// 首页只保存“如何按需创建页面”的工厂引用，点击跳转时才真正实例化对应页面。
   final WidgetBuilder builder;
 }

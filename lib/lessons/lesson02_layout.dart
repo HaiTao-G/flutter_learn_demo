@@ -1,19 +1,15 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../widgets/lesson_scaffold.dart';
 
-/// 【第 2 课】布局
+/// 第 2 课：线性布局（[Row] / [Column]）、弹性空间（[Expanded]）与层叠布局（[Stack]）。
 ///
-/// 布局是初学者最容易卡住的地方。记住两个关键问题：
-///   ① 横着排还是竖着排？  → Row（横）/ Column（竖）
-///   ② 多余的空间怎么分？  → mainAxisAlignment / Expanded
-///
-/// 另外还有两个"万能工具"：
-///   SizedBox  用来撑开固定尺寸或留白
-///   Stack     用来做层叠（比如头像右下角挂个小徽章）
-///
-/// 这一课是可以动手改的：上面切换对齐方式，下面的方块会立刻跟着动。
+/// 【Flutter 布局第一性原理（记住这三句话可解 99% 排版报错）】：
+/// 1. **Constraints go down（父向子传递尺寸约束）**：父节点告诉子节点宽高最大/最小允许多少（`BoxConstraints`）。
+/// 2. **Sizes go up（子向父汇报实际尺寸）**：子节点在约束范围内算出自己的宽高，汇报给父节点。
+/// 3. **Parent sets position（父节点决定子节点坐标）**：子节点不知道自己在屏幕哪儿，摆放偏移量由父节点决定。
 class Lesson02Layout extends StatefulWidget {
+  /// 创建第 2 课页面 [Lesson02Layout]。
   const Lesson02Layout({super.key});
 
   @override
@@ -21,40 +17,40 @@ class Lesson02Layout extends StatefulWidget {
 }
 
 class _Lesson02LayoutState extends State<Lesson02Layout> {
-  // 带下划线的字段是"会变化的数据"，也就是状态。
-  // 改变它时必须调用 setState()，否则界面不会更新（第 4 课细讲）。
+  // 当前选中的水平主轴对齐策略（可变状态，修改后需通过 setState 通知框架重建）。
   MainAxisAlignment _mainAxis = MainAxisAlignment.start;
 
-  /// 把选项做成一个 Map，这样切换按钮和实际值永远对得上
+  // Dart 的 Map 字面量同样支持 `const` 编译期不可变映射，相当于 Java 的 `Map.of(...)`。
   static const Map<String, MainAxisAlignment> _axisOptions =
       <String, MainAxisAlignment>{
-    'start': MainAxisAlignment.start,
-    'center': MainAxisAlignment.center,
-    'end': MainAxisAlignment.end,
-    'spaceBetween': MainAxisAlignment.spaceBetween,
-    'spaceAround': MainAxisAlignment.spaceAround,
-    'spaceEvenly': MainAxisAlignment.spaceEvenly,
-  };
+        'start': MainAxisAlignment.start,
+        'center': MainAxisAlignment.center,
+        'end': MainAxisAlignment.end,
+        'spaceBetween': MainAxisAlignment.spaceBetween,
+        'spaceAround': MainAxisAlignment.spaceAround,
+        'spaceEvenly': MainAxisAlignment.spaceEvenly,
+      };
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final ColorScheme scheme = Theme.of(context).colorScheme;
 
     return LessonScaffold(
       title: '02 布局 Row / Column / Stack',
-      intro: 'Row 管横排，Column 管竖排，mainAxisAlignment 管"主轴方向怎么分空间"。'
-          '点下面的按钮切换对齐方式，观察三个方块的位置变化 —— 这是理解布局最快的方式。',
-      children: [
-        const SectionTitle('1. Row 横排：切换 mainAxisAlignment'),
-        // Wrap 让这排切换按钮自己换行，屏幕窄也不会溢出
+      intro:
+          'Row 沿水平主轴排列，Column 沿垂直主轴排列（类似前端 Flexbox）。'
+          '点击下方标签实时切换主轴空间分配策略，直观观察盒模型排布变化。',
+      children: <Widget>[
+        const SectionTitle('1. Row 水平布局：主轴对齐（mainAxisAlignment）'),
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: _axisOptions.entries.map((MapEntry<String, MainAxisAlignment> entry) {
+          children: _axisOptions.entries.map((
+            MapEntry<String, MainAxisAlignment> entry,
+          ) {
             return ChoiceChip(
               label: Text(entry.key),
               selected: _mainAxis == entry.value,
-              // setState 会触发 build() 重新执行，界面就更新了
               onSelected: (_) => setState(() => _mainAxis = entry.value),
             );
           }).toList(),
@@ -68,65 +64,73 @@ class _Lesson02LayoutState extends State<Lesson02Layout> {
             borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
+            // 主轴（Main Axis）：Row 的主轴是水平方向，决定剩余水平空间如何分配。
             mainAxisAlignment: _mainAxis,
-            // crossAxisAlignment 管"另一根轴"，Row 里就是垂直方向
+            // 交叉轴（Cross Axis）：Row 的交叉轴是垂直方向，center 表示垂直居中对齐。
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              _box('A', scheme.primary),
-              _box('B', scheme.tertiary),
-              _box('C', scheme.secondary),
+              _ColorBox(label: 'A', color: scheme.primary),
+              _ColorBox(label: 'B', color: scheme.tertiary),
+              _ColorBox(label: 'C', color: scheme.secondary),
             ],
           ),
         ),
 
-        const SectionTitle('2. Expanded 抢占剩余空间'),
-        // 固定高度 + Column，用来看清楚"剩余空间"是怎么被吃掉的
+        const SectionTitle('2. Expanded —— 按权重瓜分主轴剩余空间'),
+        // 外层 SizedBox 提供确定的 170px 高度约束，使内部 Column 有明确的“剩余空间”可分配。
         SizedBox(
           height: 170,
           child: Column(
+            // CrossAxisAlignment.stretch 强制所有子组件在交叉轴（水平方向）撑满父容器宽度。
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Container(
                 height: 44,
                 color: scheme.primaryContainer,
                 alignment: Alignment.center,
-                child: const Text('固定高度 44'),
+                child: const Text('固定高度 44px（先按原尺寸分配）'),
               ),
-              // Expanded 会拿走"减去固定高度之后"剩下的所有空间
+              // Expanded 默认 flex = 1：在扣除所有固定尺寸兄弟节点后，按 flex 比例占满剩余空间。
+              // 若有两个 Expanded（flex 分别为 1 和 2），则按 1:2 瓜分剩余高度。
               Expanded(
                 child: Container(
                   color: scheme.tertiaryContainer,
                   alignment: Alignment.center,
-                  child: const Text('Expanded：剩下的空间都归我'),
+                  child: const Text('Expanded(flex: 1)：自动占满剩余高度'),
                 ),
               ),
               Container(
                 height: 44,
                 color: scheme.secondaryContainer,
                 alignment: Alignment.center,
-                child: const Text('固定高度 44'),
+                child: const Text('固定高度 44px（先按原尺寸分配）'),
               ),
             ],
           ),
         ),
         const NoteBox(
-          'Row / Column 里如果子组件太多，屏幕放不下就会报 "RenderFlex overflowed" 黄黑条纹错误。'
-          '解决办法有四种：外面套 SingleChildScrollView、换用 Wrap/ListView、给子组件加 Expanded、'
-          '或者用 Flexible 让它可伸可缩。这是新手最常遇到的报错，记住这几个关键词就够了。',
+          '经典报错排查 —— "RenderFlex overflowed by XX pixels"（黄黑警戒条纹）：\n'
+          '原因：Row / Column 内子组件总宽高超出了父级约束上限。\n'
+          '四种标准解法：① 给可变长子组件套 Expanded / Flexible；② 换用自动折行的 Wrap；'
+          '③ 外层包裹 SingleChildScrollView；④ 直接改用可滚动的 ListView。',
         ),
 
-        const SectionTitle('3. Stack 层叠布局'),
+        const SectionTitle('3. Stack + Positioned —— Z 轴层叠与绝对定位'),
         Center(
           child: Stack(
-            // 允许子组件画到父容器边界之外，徽章才能"压"在头像边缘上
+            // 默认会裁剪超出边界的子组件；设为 Clip.none 允许角标突破头像外边缘显示。
             clipBehavior: Clip.none,
             children: <Widget>[
               CircleAvatar(
                 radius: 38,
                 backgroundColor: scheme.primaryContainer,
-                child: Icon(Icons.person, size: 42, color: scheme.onPrimaryContainer),
+                child: Icon(
+                  Icons.person,
+                  size: 42,
+                  color: scheme.onPrimaryContainer,
+                ),
               ),
-              // Positioned 可以把子组件钉在 Stack 的某个角落
+              // Positioned 仅允许作为 Stack 的直接子节点，用于指定距四边的偏移锚点。
               Positioned(
                 right: -2,
                 bottom: -2,
@@ -144,17 +148,20 @@ class _Lesson02LayoutState extends State<Lesson02Layout> {
           ),
         ),
 
-        const SectionTitle('4. SizedBox 与 Padding'),
-        // 同样是"留白"，两种写法：SizedBox 更轻量，Padding 语义更清楚
+        const SectionTitle('4. SizedBox 与 Padding 的职责边界'),
         Row(
           children: <Widget>[
             const Text('左'),
-            const SizedBox(width: 24), // 纯粹撑出一段水平空隙
+            // SizedBox 只做纯尺寸占位，比空 Container 少了装饰与多重嵌套开销，且支持 const。
+            const SizedBox(width: 24),
             const Text('中'),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 color: scheme.primaryContainer,
                 child: const Text('右'),
               ),
@@ -162,20 +169,32 @@ class _Lesson02LayoutState extends State<Lesson02Layout> {
           ],
         ),
         const NoteBox(
-          '经验法则：只做间距用 SizedBox；需要给子组件加内边距用 Padding；'
-          '要给单个组件加背景/圆角/边框就用 Container。三者能互相替代，但用对了读代码的人会感谢你。',
+          '工程最佳实践：\n'
+          '· 纯组件间距优先用 `const SizedBox(width/height: ...)`；\n'
+          '· 纯内边距优先用 `Padding`；\n'
+          '· 只有同时需要背景色、圆角、边框等装饰时才使用 `Container`。',
         ),
         const NoteBox(
-          '动手练习：把这个文件里 Row 的 crossAxisAlignment 改成 CrossAxisAlignment.stretch，'
-          '再改成 end，看看三个方块怎么变。',
+          '动手练习：将上方第 1 节 Row 的 `crossAxisAlignment` 依次改为 `CrossAxisAlignment.stretch` '
+          '与 `CrossAxisAlignment.end`，热重载观察交叉轴约束如何影响子方块高度与位置。',
           icon: Icons.edit_outlined,
         ),
       ],
     );
   }
+}
 
-  /// 造一个彩色小方块，纯工具方法
-  Widget _box(String label, Color color) {
+// 【为什么抽成独立 Widget 类而不是写 `_buildBox()` 私有方法？】
+// 1. 独立的小 StatelessWidget 拥有自己独立的 Element 节点，局部更新和树比对粒度更细；
+// 2. 支持 `const` 构造函数，且能在 Flutter DevTools 的 Widget Inspector 树中清晰看到组件名 `_ColorBox`。
+class _ColorBox extends StatelessWidget {
+  const _ColorBox({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       width: 56,
       height: 44,
@@ -187,7 +206,10 @@ class _Lesson02LayoutState extends State<Lesson02Layout> {
       alignment: Alignment.center,
       child: Text(
         label,
-        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }

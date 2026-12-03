@@ -1,18 +1,18 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../widgets/lesson_scaffold.dart';
 
-/// 【第 5 课】表单与输入
+/// 第 5 课：表单容器（[Form]）、输入控制器（[TextEditingController]）与组合校验。
 ///
-/// 表单 = 一组输入控件 + 一套校验规则。
-/// Flutter 的做法是把它们包在 Form 里，用 `GlobalKey<FormState>` 来统一控制：
-///
-///   Form(key: _formKey, child: ...)     把一堆输入框圈起来
-///   TextFormField(...)                  带校验能力的输入框
-///   _formKey.currentState!.validate()   一次性跑完所有校验
-///
-/// validator 的规则很简单：**返回 null 表示通过，返回字符串就是错误提示**。
+/// 【Java 视角对照】：
+/// 1. **声明式参数校验**：[TextFormField.validator] 类似 Spring / Jakarta Bean Validation 的 `@NotBlank`、`@Email`、`@Size`；
+///    约定返回 `null` 代表校验通过，返回非空 `String` 则自动在输入框下方渲染红色错误提示。
+/// 2. **[GlobalKey] 的定位**：在声明式框架中极少直接拿子组件引用，[GlobalKey] 是少数合法的“跨树句柄”，
+///    通过 `_formKey.currentState?.validate()` 一键触发包裹在 [Form] 内的全部字段校验器。
+/// 3. **正则表达式预编译**：与 Java `static final Pattern EMAIL_PATTERN = Pattern.compile(...)` 一致，
+///    将正则提为 `static final RegExp` 避免每次按键实时校验时重复编译状态机。
 class Lesson05Forms extends StatefulWidget {
+  /// 创建第 5 课页面 [Lesson05Forms]。
   const Lesson05Forms({super.key});
 
   @override
@@ -20,10 +20,21 @@ class Lesson05Forms extends StatefulWidget {
 }
 
 class _Lesson05FormsState extends State<Lesson05Forms> {
-  // GlobalKey 是一把"遥控器"，拿着它就能从外部访问 Form 的状态
+  // 预编译邮箱格式校验正则，避免在高频输入回调中重复实例化。
+  static final RegExp _emailRegex = RegExp(r'^[\w.+-]+@[\w-]+\.[\w.]+$');
+
+  static const List<String> _levelOptions = <String>['入门', '进阶', '熟练'];
+  static const List<String> _interestOptions = <String>[
+    '布局',
+    '状态管理',
+    '动画',
+    '网络请求',
+  ];
+
+  // 持有 Form 内部 FormState 的跨组件钥匙，用于统一触发 validate() / reset() / save()。
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  // 每个输入框配一个 Controller，用来读取内容、设置内容、监听变化
+  // 文本输入控制器：负责读取/回填文本以及监听光标与输入变化（用完必须在 dispose 中释放）。
   final TextEditingController _nameCtrl = TextEditingController();
   final TextEditingController _emailCtrl = TextEditingController();
   final TextEditingController _pwdCtrl = TextEditingController();
@@ -35,19 +46,16 @@ class _Lesson05FormsState extends State<Lesson05Forms> {
   String _level = '入门';
   double _hoursPerDay = 2;
 
-  static const List<String> _levelOptions = <String>['入门', '进阶', '熟练'];
-  static const List<String> _interestOptions = <String>['布局', '状态管理', '动画', '网络请求'];
-
   @override
   void initState() {
     super.initState();
-    // 默认勾上两个，方便你直接点提交看效果
+    // 初始化默认勾选项（等价于 @PostConstruct 初始化默认值）。
     _interests.addAll(<String>['布局', '状态管理']);
   }
 
   @override
   void dispose() {
-    // 铁律：所有自己创建的 Controller 都要 dispose，否则会内存泄漏
+    // 释放全部 TextEditingController，避免底层监听器与原生输入通道发生内存泄漏。
     _nameCtrl.dispose();
     _emailCtrl.dispose();
     _pwdCtrl.dispose();
@@ -58,34 +66,35 @@ class _Lesson05FormsState extends State<Lesson05Forms> {
   Widget build(BuildContext context) {
     return LessonScaffold(
       title: '05 表单 Form 与输入校验',
-      intro: '别急着写表单校验逻辑，Flutter 已经帮你把"什么时候提示、提示什么"都设计好了。'
-          '你只需要给每个输入框写一个 validator 函数，剩下的交给 Form 管理。'
-          '试着什么都不填直接点提交，看看会发生什么。',
+      intro:
+          'Form 容器负责聚合所有子表单项的校验状态。你可以直接点击底部“提交表单”，'
+          '观察未填必填项与未勾选协议时的拦截反馈。',
       children: <Widget>[
         Form(
           key: _formKey,
-          // onUserInteraction：用户一旦改过某个输入框，就实时校验它，不用等提交
+          // onUserInteraction：用户首次交互后实时校验对应字段；交互前保持安静不提前报红。
           autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              const SectionTitle('1. 文本输入 TextFormField'),
+              const SectionTitle('1. 文本输入与规则校验（TextFormField）'),
               TextFormField(
                 controller: _nameCtrl,
+                // 将软键盘右下角回车键设为“下一项”，提升移动端连续填写体验。
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: '昵称',
-                  hintText: '至少 2 个字',
+                  hintText: '至少 2 个字符',
                   prefixIcon: Icon(Icons.person_outline),
                   border: OutlineInputBorder(),
                 ),
-                // value 是当前输入的内容，返回 null 代表校验通过
                 validator: (String? value) {
-                  if (value == null || value.trim().isEmpty) {
+                  final String text = value?.trim() ?? '';
+                  if (text.isEmpty) {
                     return '昵称不能为空';
                   }
-                  if (value.trim().length < 2) {
-                    return '昵称至少要 2 个字';
+                  if (text.length < 2) {
+                    return '昵称至少需要 2 个字符';
                   }
                   return null;
                 },
@@ -93,9 +102,11 @@ class _Lesson05FormsState extends State<Lesson05Forms> {
               const SizedBox(height: 14),
               TextFormField(
                 controller: _emailCtrl,
+                textInputAction: TextInputAction.next,
                 keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(
                   labelText: '邮箱',
+                  hintText: 'example@domain.com',
                   prefixIcon: Icon(Icons.alternate_email),
                   border: OutlineInputBorder(),
                 ),
@@ -104,9 +115,9 @@ class _Lesson05FormsState extends State<Lesson05Forms> {
                   if (text.isEmpty) {
                     return '邮箱不能为空';
                   }
-                  // 前端只做基础格式检查，真正的有效性验证交给后端发邮件确认
-                  if (!RegExp(r'^[\w.+-]+@[\w-]+\.[\w.]+$').hasMatch(text)) {
-                    return '邮箱格式看起来不对';
+                  // 客户端做基础语法快速失败（Fail-Fast），最终真实性与防篡改仍需后端兜底校验。
+                  if (!_emailRegex.hasMatch(text)) {
+                    return '请输入合法的邮箱地址';
                   }
                   return null;
                 },
@@ -115,17 +126,20 @@ class _Lesson05FormsState extends State<Lesson05Forms> {
               TextFormField(
                 controller: _pwdCtrl,
                 obscureText: _obscurePwd,
+                textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
                   labelText: '密码',
+                  hintText: '至少 6 位',
                   prefixIcon: const Icon(Icons.lock_outline),
                   border: const OutlineInputBorder(),
-                  // 输入框右侧的小图标按钮，用来切换密码可见性
                   suffixIcon: IconButton(
-                    tooltip: _obscurePwd ? '显示密码' : '隐藏密码',
+                    tooltip: _obscurePwd ? '显示明文' : '隐藏密码',
                     onPressed: () => setState(() => _obscurePwd = !_obscurePwd),
-                    icon: Icon(_obscurePwd
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined),
+                    icon: Icon(
+                      _obscurePwd
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                    ),
                   ),
                 ),
                 validator: (String? value) {
@@ -133,22 +147,21 @@ class _Lesson05FormsState extends State<Lesson05Forms> {
                     return '密码不能为空';
                   }
                   if (value.length < 6) {
-                    return '密码至少 6 位';
+                    return '密码长度不能少于 6 位';
                   }
                   return null;
                 },
               ),
 
-              const SectionTitle('2. 开关 Switch'),
+              const SectionTitle('2. 布尔开关（SwitchListTile）'),
               SwitchListTile(
                 value: _autoLogin,
                 onChanged: (bool value) => setState(() => _autoLogin = value),
-                title: const Text('记住我，自动登录'),
+                title: const Text('保持登录状态（自动续期 Token）'),
                 contentPadding: EdgeInsets.zero,
               ),
 
-              const SectionTitle('3. 多选 Checkbox'),
-              // CheckboxListTile 就是把勾选框和整行文字绑在一起
+              const SectionTitle('3. 多选集合（CheckboxListTile + Set）'),
               ..._interestOptions.map((String item) {
                 return CheckboxListTile(
                   value: _interests.contains(item),
@@ -168,9 +181,7 @@ class _Lesson05FormsState extends State<Lesson05Forms> {
                 );
               }),
 
-              const SectionTitle('4. 单选 ChoiceChip'),
-              // 单选的概念：一组选项里只能选一个。
-              // 这里用 ChoiceChip 实现，比 Radio 更现代、更好看。
+              const SectionTitle('4. 离散单选（ChoiceChip）'),
               Wrap(
                 spacing: 8,
                 children: _levelOptions.map((String option) {
@@ -182,19 +193,29 @@ class _Lesson05FormsState extends State<Lesson05Forms> {
                 }).toList(),
               ),
 
-              const SectionTitle('5. 滑块 Slider'),
-              Text('每天打算学 $_hoursPerDay 小时'),
+              const SectionTitle('5. 刻度滑块（Slider）'),
+              Text('每日计划投入：${_hoursPerDay.toInt()} 小时'),
               Slider(
                 value: _hoursPerDay,
                 min: 1,
                 max: 8,
-                // divisions 让滑块只能停在整数刻度上
+                // 将 [1, 8] 区间均分为 7 段，使滑块精确吸附在整数刻度上。
                 divisions: 7,
-                label: '$_hoursPerDay 小时',
-                onChanged: (double value) => setState(() => _hoursPerDay = value),
+                label: '${_hoursPerDay.toInt()} 小时',
+                onChanged: (double value) =>
+                    setState(() => _hoursPerDay = value),
               ),
 
-              const SectionTitle('6. 提交'),
+              const SectionTitle('6. 协议勾选与表单提交'),
+              CheckboxListTile(
+                value: _readDoc,
+                onChanged: (bool? v) => setState(() => _readDoc = v ?? false),
+                title: const Text('我已阅读并同意《用户服务协议》'),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                dense: true,
+              ),
+              const SizedBox(height: 8),
               Row(
                 children: <Widget>[
                   Expanded(
@@ -205,63 +226,62 @@ class _Lesson05FormsState extends State<Lesson05Forms> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  OutlinedButton(onPressed: _reset, child: const Text('重填')),
+                  OutlinedButton(onPressed: _reset, child: const Text('重置')),
                 ],
-              ),
-              const SizedBox(height: 10),
-              CheckboxListTile(
-                value: _readDoc,
-                onChanged: (bool? v) => setState(() => _readDoc = v ?? false),
-                title: const Text('我已阅读并同意《用户协议》'),
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                dense: true,
               ),
             ],
           ),
         ),
 
         const NoteBox(
-          'Controller 与 State 的区别：\n'
-          '· TextEditingController 负责“输入框里的文字”，由输入框自己直接读写，不需要 setState\n'
-          '· 其他控件（开关、勾选、滑块）靠 value + onChanged + setState 驱动\n'
-          '所以你会看到三种写法混在一起，这是正常的。',
+          '为什么输入框用 `TextEditingController`，而开关/复选框用 `bool + setState`？\n'
+          '· 文本输入不仅包含字符串，还包含光标选区、输入法组合态（IME Composing，如中文拼音未上屏阶段），由专用 Controller 维护状态可避免每次敲击重绘整个表单；\n'
+          '· 布尔开关、单选芯片结构极简，直接走受控属性 + `setState` 更直观。',
         ),
         const NoteBox(
-          '动手练习：给密码框再加一条规则 —— 必须同时包含字母和数字，'
-          '提示语写"密码需要字母和数字组合"。用 RegExp 判断即可。',
+          '动手练习：增强密码框的 `validator` —— 要求密码必须同时包含字母与数字（提示：可用 `RegExp(r"[A-Za-z]")` 与 `RegExp(r"\\d")` 组合判断）。',
           icon: Icons.edit_outlined,
         ),
       ],
     );
   }
 
-  /// 提交：先校验，通过了再做后续动作
   void _submit() {
-    // validate() 会跑一遍所有 validator，只要有一个返回非 null 就整体为 false
-    if (!(_formKey.currentState?.validate() ?? false)) {
-      _toast('还有输入项没填对，看看红色的提示文字');
+    // 第一步：触发 Form 内所有 TextFormField 的 validator。
+    final bool isFormValid = _formKey.currentState?.validate() ?? false;
+    if (!isFormValid) {
+      _showSnack('请先修正标红的表单项');
       return;
     }
 
-    final String summary = '昵称：${_nameCtrl.text.trim()}\n'
+    // 第二步：校验非 TextFormField 托管的业务前置条件（如勾选用户协议）。
+    if (!_readDoc) {
+      _showSnack('提交前请先勾选同意《用户服务协议》');
+      return;
+    }
+
+    // 收起软键盘焦点。
+    FocusScope.of(context).unfocus();
+
+    final String summary =
+        '昵称：${_nameCtrl.text.trim()}\n'
         '邮箱：${_emailCtrl.text.trim()}\n'
         '密码长度：${_pwdCtrl.text.length} 位\n'
-        '当前水平：$_level\n'
-        '每天学习：$_hoursPerDay 小时\n'
-        '感兴趣：${_interests.isEmpty ? "还没选" : _interests.join('、')}\n'
-        '自动登录：${_autoLogin ? "是" : "否"}';
+        '当前阶段：$_level\n'
+        '每日投入：${_hoursPerDay.toInt()} 小时\n'
+        '关注领域：${_interests.isEmpty ? "未选择" : _interests.join('、')}\n'
+        '保持登录：${_autoLogin ? "是" : "否"}';
 
     showDialog<void>(
       context: context,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text('校验通过，这是你要提交的数据'),
+          title: const Text('校验通过，待提交载荷（Payload）'),
           content: Text(summary),
           actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('知道了'),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('确认'),
             ),
           ],
         );
@@ -269,13 +289,12 @@ class _Lesson05FormsState extends State<Lesson05Forms> {
     );
   }
 
-  /// 重置：清空输入和所有选项
   void _reset() {
-    // reset() 会把输入框恢复到初始值，并清掉错误提示
-    _formKey.currentState?.reset();
     _nameCtrl.clear();
     _emailCtrl.clear();
     _pwdCtrl.clear();
+    // reset() 会清除所有 TextFormField 当前显示的错误提示状态。
+    _formKey.currentState?.reset();
     setState(() {
       _obscurePwd = true;
       _autoLogin = true;
@@ -288,13 +307,13 @@ class _Lesson05FormsState extends State<Lesson05Forms> {
     });
   }
 
-  void _toast(String message) {
+  void _showSnack(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(message),
-          duration: const Duration(milliseconds: 1400),
+          duration: const Duration(milliseconds: 1500),
         ),
       );
   }
